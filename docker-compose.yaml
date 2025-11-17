@@ -1,0 +1,37 @@
+version: '3.8'
+
+services:
+  postgres-primary:
+    container_name: postgres-primary
+    image: postgres:14
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: primary_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./primary.conf:/usr/local/etc/postgresql/primary.conf # PASTIKAN PATH INI BENAR
+    command: postgres -c 'config_file=/usr/local/etc/postgresql/primary.conf' # PASTIKAN PATH INI BENAR
+
+  postgres-replica:
+    container_name: postgres-replica
+    image: postgres:14
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: replica_db
+    ports:
+      - "5433:5432"
+    # Mengaitkan ke Primary untuk replikasi
+    depends_on:
+      - postgres-primary
+    # Perintah untuk menjalankan replikasi
+    command: >
+      sh -c 'until pg_isready -h postgres-primary -p 5432; do echo "Waiting for primary..."; sleep 2; done &&
+      rm -rf /var/lib/postgresql/data/* &&
+      pg_basebackup -h postgres-primary -p 5432 -U replicator -D /var/lib/postgresql/data -P -Xs -R &&
+      echo "host primary_db replicator 0.0.0.0/0 trust" >> /var/lib/postgresql/data/pg_hba.conf &&
+      postgres'
+    restart: always
